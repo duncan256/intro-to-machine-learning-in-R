@@ -1,0 +1,726 @@
+---
+title: "Machine Learning in R"
+author: "Duncan Kabiito Matovu"
+format: html
+editor: visual
+---
+
+## Supervised Machine Learning in R
+
+### Introduction
+
+In **supervised learning** (SML), the learning algorithm is presented with labelled example inputs, where the labels indicate the desired output. SML itself is composed of **classification**, where the output is qualitative, and **regression**, where the output is quantitative.
+
+In supervised learning, it is important to distinguish between multi-class and multi-label classification problems, particularly when working with health datasets. A **multi-class classification problem** arises when the outcome variable has more than two possible categories, but each observation can only belong to one of them. For example, when assessing the *nutritional status of children under five*, a child may be classified as either *normal*, *stunted*, *wasted*, or *overweight*. Each child fits into only one category, making this a clear case of multi-class classification. Similarly, when studying maternal health, the *type of delivery* variable might include categories such as *normal vaginal delivery*, *caesarean section*, or *assisted delivery*, with each mother belonging exclusively to one delivery type.
+
+On the other hand, a **multi-label classification problem** occurs when an observation can belong to more than one category at the same time. This situation is common in health research, especially when examining conditions that can co-exist. For instance, among hospitalized patients, *co-morbidities* may include diabetes, hypertension, HIV, and tuberculosis. A single patient may present with both diabetes and hypertension simultaneously, meaning their record carries multiple labels rather than being confined to just one. Another good example is vaccination records. A child in their first year of life can receive multiple vaccines such as BCG, OPV, DPT-HepB-Hib, MR1, and PCV. Unlike multi-class problems, where only one category applies, here a child can have several vaccines recorded together.
+
+In summary, **multi-class problems** are concerned with **assigning one** exclusive category from several options, while **multi-label problems** involve assigning **multiple categories** that may overlap. This distinction is critical in health datasets, where some outcomes are mutually exclusive (such as delivery type), while others naturally co-occur (such as co-morbidities or vaccine uptake).
+
+## Preview
+
+### k-Nearest Neighbor (k-NN)
+
+The **k-Nearest Neighbors (k-NN)** algorithm is a simple, non-parametric, supervised learning method used for both classification and regression tasks. It works by finding the *k* closest data points (neighbors) to a given observation, based on a distance measure such as Euclidean distance (distance between two data points), and then making predictions from those neighbors.
+
+For **classification**, the algorithm assigns the class most common among the *k* nearest neighbors. For example, if we are predicting whether a patient has malaria based on symptoms, the k-NN algorithm will look at the *k* most similar patients in the dataset and assign the patient to the class (malaria or no malaria) that occurs most frequently among those neighbors.
+
+For **regression**, the algorithm predicts a continuous outcome by averaging the values of the *k* nearest neighbors. For instance, if we want to predict hemoglobin levels for a child, k-NN will compute the average hemoglobin levels of the most similar children in the dataset.
+
+K-nearest neighbours works by directly measuring the (Euclidean) distance between observations and inferring the class of unlabelled data from the class of its nearest neighbours. In the figure below, the unlabelled instances *1* and *2* will be assigned classes *c1* (blue) and *c2* (red) as their closest neighbours are red and blue, respectively.
+
+![](images/clipboard-3792873967.png)
+
+Typically in machine learning, there are two clear steps, where one first **trains** a model and then uses the model to **predict** new outputs (class labels in this case).
+
+In the kNN, these two steps are combined into a single function call to *knn*.
+
+Let us draw a set of 50 random iris observations to train the model and predict the species of another set of 50 randomly chosen flowers. The `knn` function takes the training data, the new data (to be inferred), and the labels of the training data, and returns (by default) the predicted class.
+
+```{r, include=TRUE, warning=FALSE, results='hide'}
+library(tidyverse)
+library(caret)
+library(mlbench)
+```
+
+```{r}
+nrow(iris);ncol(iris)
+```
+
+We can now compare the observed kNN-predicted class and the expected known outcome and calculate the overall accuracy of our model.
+
+```{r, warning=FALSE}
+set.seed(12L)
+tr <- sample(150, 50)
+nw <- sample(150, 50)
+
+library(class)
+
+knnres <- knn(train = iris[tr, -5], test = iris[nw, -5], ,cl = iris$Species[tr])
+head(knnres)
+```
+
+```{r}
+table(Predicted = knnres, Actual = iris$Species[nw])
+```
+
+```{r}
+mean(knnres == iris$Species[nw])
+```
+
+We have omitted an important argument from `knn`, which is the parameter *k* of the classifier. This parameter defines how many nearest neighbours will be considered to assign a class to a new unlabelled observation. From the arguments of the function
+
+```{r}
+args(knn)
+```
+
+### The other way
+
+```{r, warning=FALSE}
+set.seed(12L)
+
+train_index <- sample(x = 150, size = 50)
+
+test_index <- sample(x = 150, size = 50)
+
+train <- iris[train_index, ] # obtain the training dataset
+
+test <- iris[test_index, ] # obtain the testing dataset
+
+knn_train <- train[, c("Sepal.Length",
+                           "Sepal.Width",
+                           "Petal.Length",
+                           "Petal.Width")] # Obtain the training dataset for KNN
+
+knn_test <- test[, c("Sepal.Length",
+                           "Sepal.Width",
+                           "Petal.Length",
+                           "Petal.Width")] # Obtain the testing dataset for KNN
+
+column <- train$Species # identifying the column of interest/target
+
+class(column) # it's of class factor
+
+library(class)
+
+knnres <- knn(train = knn_train, test = knn_test, cl = column)
+
+head(knnres)
+```
+
+```{r}
+table(Predicted = knnres, Actual = iris$Species[test_index])
+```
+
+```{r}
+mean(knnres == iris$Species[test_index])
+```
+
+```{r}
+args(knn)
+```
+
+We see that the default value is 1, i.e., k = 1. But is this a good value? Wouldn’t we prefer to look at more neighbors and infer the new class using a vote based on more labels?
+
+**Challenge 1**
+
+Repeat the kNN classification above by using another value of k, and compare the accuracy of this new model to the one above. Make sure to use the same `tr` or knn_train and `nw` or knn_test training and new data to avoid any biases in the comparison.
+
+```{r}
+
+knnres <- knnres <- knn(train = knn_train, test = knn_test, cl = column) # using the default k = 1
+
+table(Predicted = knnres, Actual = iris$Species[test_index])
+
+mean(knnres == iris$Species[test_index]) # evaulating the accuracy of the model
+```
+
+```{r}
+knnres_1 <- knn(train = knn_train, test = knn_test, cl = column, k = 5) # k = 5
+
+table(Predicted = knnres_1, Actual = iris$Species[test_index])
+
+mean(knnres_1 == iris$Species[test_index]) # evaulating the accuracy of the model
+
+```
+
+**Challenge 2**
+
+Rerun the kNN classifier with a value of *k* \> 1, and specify `prob = TRUE` to obtain the proportion of the votes for the winning class.
+
+```{r}
+knnres_2 <- knn(train = knn_train, test = knn_test, cl = column, k = 5, prob = TRUE) # k = 5 & prob  = TRUE
+
+table(Predicted = knnres_2, Actual = iris$Species[test_index])
+
+mean(knnres_2 == iris$Species[test_index]) # evaulating the accuracy of the model
+```
+
+In **k-Nearest Neighbors (kNN)**, the “proportion of the votes for the winning class” refers to how confident the algorithm is about its prediction. This is what happens;
+
+-   When you classify a new observation, kNN looks at the **k closest neighbors** in the training data.
+-   Each neighbor “votes” for its class label.
+-   The class with the **majority of votes** becomes the prediction.
+
+```{r}
+table(attr(knnres_2, "prob")) # proportion of the votes for the winning class
+```
+
+Means that 3 test cases had 3/5 (0.6) of their five neighbors agreeing with the prediction, 13 had 4/5 (0.8), 33 had unanimous agreement (5/5 = 1.0), and 1 case shows 0.8333 because of a tie at the kᵗʰ neighbor
+
+## Model performance
+
+### In-sample and out-of-sample error
+
+In supervised machine learning, we have a desired output and thus know precisely what is to be computed. It thus becomes possible to directly evaluate a model using a quantifiable and objective metric. For regression, we will use the **root mean squared error** (RMSE), which is what linear regression (`lm` in R) seeks to minimise. For classification, we will use **model prediction accuracy**.
+
+Typically, we won’t want to calculate any of these metrics using observations that were also used to calculate the model. This approach, called **in-sample error** leads to optimistic assessment of our model. Indeed, the model has already *seen* these data upon construction, and is considered optimised for these observations in particular; it is said to **over-fit** the data. We prefer to calculate an **out-of-sample error**, on new data, to gain a better idea of how to model performs on unseen data, and estimate how well the model **generalises**.
+
+```{r, warning=FALSE}
+library(caret)
+
+data(diamonds) # load diamonds dataset
+
+head(diamonds);tail(diamonds) # view head and tail of the dataset
+
+str(diamonds) # obtain the structure of the dataset
+
+```
+
+```{r}
+model <- lm(price ~ ., data = diamonds) # run the linear regression model (target/outcome variable is price)
+
+summary(model) # obtain summary of the model
+
+predict(model, diamonds) # display predictions from the model
+```
+
+Calculate the root mean squared error for the prediction above
+
+```{r}
+
+p <- predict(model, diamonds) # house the predictions of the model in an object
+
+## Error on prediction
+error <- diamonds$price - p  # recall error = Observed(actual value)−Predicted(fitted value)
+
+rmse_in <- sqrt(mean(error^2)) ## in-sample RMSE
+
+rmse_in
+```
+
+Let’s now repeat the above, but by calculating the out-of-sample RMSE. We prepare an 80/20 split of the data and use 80% to fit our model, and predict the target variable (this is called the **training data**), the price, on the 20% of unseen data (the **testing data**).
+
+```{r}
+set.seed(42)
+ntrain <- nrow(diamonds) * 0.80 # pertiton the dataset in 80:20 ratio
+train <- sample(nrow(diamonds), ntrain) # obtain a sample of the 80% from the diamonds dataset
+
+model <- lm(price ~ ., data = diamonds[train, ]) # run the model
+
+p <- predict(model, diamonds[-train, ]) # test the model on unseen data
+
+error <- p - diamonds$price[-train]
+
+rmse_out <- sqrt(mean(error^2)) ## out-of-sample RMSE
+
+rmse_out
+```
+
+The values for the out-of-sample RMSE will vary depending on what exact split was used. The diamonds is a rather extensive data set, and thus even when building our model using a subset of the available data (80% above), we manage to generate a model with a low RMSE, and possibly lower than the in-sample error.
+
+When dealing with datasets of smaller sizes, however, the presence of a single outlier in the train and test data split can substantially influence the model and the RMSE. We can’t rely on such an approach and need a more robust one where we can generate and use multiple, different train/test sets to sample a set of RMSEs, leading to a better estimate of the out-of-sample RMSE.
+
+### Cross-validation
+
+Cross-validation is a model evaluation technique used in machine learning to assess how well a model will generalize to unseen data. Instead of training a model on the entire dataset and then testing it on the same data, which can lead to overly optimistic results, cross-validation splits the data into multiple subsets to create a fairer test. The most common type is k-fold cross-validation, where the dataset is divided into k roughly equal parts, or “folds.” The model is trained on k-1 folds and tested on the remaining one, and this process is repeated until each fold has served as the test set once. The final performance is then averaged across all the folds.
+
+The figure below illustrates the cross-validation procedure, creating 3 folds. One would typically do a 10-fold cross-validation (if the size of the data permits it). We split the data into 3 *random* and complementary folds, so that each data point appears exactly once in each fold. This leads to a total test set size that is identical to the size of the full dataset but is composed of out-of-sample predictions.
+
+![](images/clipboard-1109977129.png)
+
+For example, imagine you are predicting whether patients develop diabetes based on their age, weight, and blood glucose levels. If you use 5-fold cross-validation, the dataset will be divided into five parts. In the first run, four parts are used for training and one part for testing. In the second run, another part is used for testing while the rest are used for training, and so on until all five parts have been used for testing once. This ensures that every patient in the dataset is used for both training and testing at different points, giving a more reliable estimate of model performance compared to a single train-test split.
+
+Cross-validation is especially useful when data is limited. For example, if you only have 200 patient records, splitting the dataset into training and testing once may waste valuable information. By using cross-validation, you can train and test the model multiple times, maximizing the use of available data. It also helps detect overfitting, where a model performs well on training data but poorly on unseen data. For instance, if your model predicting heart disease achieves 95% accuracy on training data but only 60% accuracy across folds in cross-validation, that is a clear warning sign of overfitting.
+
+After cross-validation, all models used within each fold are discarded, and a new model is built using the whole dataset, with the best model parameter(s), i.e those that generalised over all folds.
+
+This makes cross-validation quite time consuming, as it takes *x+1* (where *x* in the number of cross-validation folds) times as long as fitting a single model, but is essential.
+
+**Note** that it is important to maintain the class proportions within the different folds, i.e. respect the proportion of the different classes in the original data. This is also taken care when using the [*caret*](https://cran.r-project.org/package=caret) package.
+
+**STEPS**
+
+-   We start by setting a random seed to be able to reproduce the example.
+
+-   We specify the method (the learning algorithm) we want to use. Here, we use `"lm"`, but, as we will see later, there are many others to choose from^[1](https://lgatto.github.io/IntroMachineLearningWithR/final-notes.html#fn1)^.
+
+-   We then set the out-of-sample training procedure to 10-fold cross validation (`method = "cv"` and `number = 10`). To simplify the output in the material for better readability, we set the verbosity flag to `FALSE`, but it is useful to set it to `TRUE` in interactive mode.
+
+    ```{r}
+    set.seed(42)
+
+    model <- train(price ~ ., diamonds,
+                   method = "lm",
+                   trControl = trainControl(method = "cv",
+                                            number = 10,
+                                            verboseIter = FALSE))
+    model
+    ```
+
+Once we have trained our model, we can directly use this `train` object as input to the `predict` method:
+
+```{r}
+p <- predict(model, diamonds)
+error <- diamonds$price - p
+rmse_xval <- sqrt(mean(error^2)) ## xval RMSE
+rmse_xval
+```
+
+**Challenge 3**
+
+Train a linear model using 10-fold cross-validation and then use it to predict the median value of owner-occupied homes in Boston from the `Boston` dataset as described above. Then calculate the RMSE.
+
+```{r, warning=FALSE}
+library(MASS)
+
+data(Boston)
+
+str(Boston)
+```
+
+```{r}
+Hmisc::describe(Boston$medv) # medv is the target/outcome variable
+```
+
+```{r}
+model_1 <- train(medv ~., data = Boston,
+      method = "lm",
+      trControl = trainControl(method = "cv",
+                               number = 10))
+
+q <- predict(model_1, Boston)
+
+residual = Boston$medv - q
+
+sqrt(mean(residual^2))
+```
+
+## Classification performance
+
+Above, we have used the RMSE to assess the performance of our regression model. When using a classification algorithm, we want to assess its accuracy to do so.
+
+### Confusion matrix
+
+Instead of calculating an error between predicted value and known value, in classification we will directly compare the predicted class matches with the known label. To do so, rather than calculating the mean accuracy as we did above, in the introductory kNN example, we can calculate a **confusion matrix**.
+
+A confusion matrix contrasts predictions to actual results. Correct results are *true positives* (TP) and *true negatives* (TN) are found along the diagonal. All other cells indicate false results, i.e *false negatives* (FN) and *false positives* (FP).
+
+![](images/clipboard-807423240.png)
+
+The values that populate this table will depend on the cutoff that we set to define whether the classifier should predict *Yes* or *No*. Intuitively, we might want to use 0.5 as a threshold, and assign every result with a probability \> 0.5 to *Yes* and *No* otherwise.
+
+Let’s experiment with this using the `Sonar` dataset, and see if we can differentiate mines from rocks using a logistic classification model use the `glm` function from the [*stats*](https://cran.r-project.org/package=stats) package.
+
+```{r, warning=FALSE}
+library(mlbench)
+
+data("Sonar")
+
+# using a 60/40 split
+
+ntrain <- nrow(Sonar) * 0.60 # pertiton the dataset in 60:40 ratio
+
+tx <- sample(nrow(Sonar), round(ntrain))
+
+train <- Sonar[tx, ]
+
+test <- Sonar[-tx, ]
+```
+
+```{r}
+model <- glm(Class ~ ., data = train, family = "binomial") # fit a logistic model
+
+p <- predict(model, test, type = "response") # the argument type = "response" is used because you are working with a logistic regression model
+
+# the variable p contains values between 0 and 1, representing the predicted probability that each observation belongs to the class coded as 1 (or your “success” class).
+
+# Using type = "response" tells R to apply the inverse of the logit link function, converting log-odds to predicted probabilities between 0 and 1
+
+summary(p)
+```
+
+```{r}
+cl <- ifelse(p > 0.5, "M", "R")
+
+# is converting these probabilities into predicted class labels using a threshold of 0.5
+
+# If the predicted probability is greater than 0.5, the observation is assigned "M"
+
+# If the probability is less than or equal to 0.5, the observation is assigned "R"
+
+table(Predicted = cl, Actual = test$Class) # creates a confusion table comparing your predicted classes (cl) with the actual classes in your test set (test$Class)
+
+# How many observations were correctly classified (M predicted as M, R predicted as R)
+
+# How many were misclassified (M predicted as R, R predicted as M)
+```
+
+From above:
+
+12: Predicted `M` and actually `M` → true positives (TP).
+
+25: Predicted M but actually R → false positives (FP)
+
+33: Predicted R but actually M → false negatives (FN)
+
+13: Predicted R and actually R → true negatives (TN)
+
+The model correctly predicted 25 observations (12 TP + 13 TN) out of 83 total (12+25+33+13). Accuracy = (TP + TN) / Total = (12 + 13)/83 ≈ 30.1%, which is quite low. The model missed many actual M cases (33 false negatives) and also misclassified 13 R cases as M (false positives), suggesting poor discrimination between the classes.
+
+The caret package offers its own, more informative function to calculate a confusion matrix:
+
+```{r}
+confusionMatrix(factor(cl), test$Class)
+```
+
+![](images/clipboard-914991709.png)
+
+Compare the model accuracy (or any other metric) using thresholds of 0.1 and 0.9.
+
+```{r}
+confusionMatrix(factor(ifelse(p > 0.9, "M", "R")), test$Class)
+```
+
+```{r}
+confusionMatrix(factor(ifelse(p > 0.1, "M", "R")), test$Class)
+```
+
+### Receiver operating characteristic (ROC) curve
+
+The Receiver Operating Characteristic (ROC) curve is a key tool used in evaluating the performance of a binary classification model. It is a plot that shows the trade-off between the **true positive rate (sensitivity)** and the **false positive rate (1 – specificity)** at different thresholds of classification. The true positive rate tells us how well the model correctly identifies positive cases, while the false positive rate reflects how often it incorrectly labels negatives as positives.
+
+For example, imagine we build a logistic regression model to predict whether a patient has malaria (`Yes` or `No`) based on clinical symptoms. The model produces probabilities between 0 and 1. If we set the cutoff at 0.5, we classify anyone with a probability above 0.5 as "Yes." But what if we lower the cutoff to 0.3? We would catch more true malaria cases (higher sensitivity) but also wrongly classify more healthy people as having malaria (higher false positives). The ROC curve captures this trade-off by plotting sensitivity versus false positive rate for all possible thresholds from 0 to 1.
+
+The area under the ROC curve (AUC) is a single-number summary of the model’s performance. An AUC of 0.5 means the model performs no better than random guessing, while an AUC of 1.0 indicates perfect discrimination. In our malaria example, an AUC of 0.85 would mean the model can distinguish between malaria and non-malaria cases with high accuracy.
+
+```{r}
+caTools::colAUC(p, test[["Class"]], plotROC = TRUE)
+```
+
+-   x: FP rate (1 - specificity)
+
+-   y: TP rate (sensitivity)
+
+-   each point along the curve represents a confusion matrix for a given threshold
+
+In addition, the `colAUC` function returns the area under the curve (AUC) model accuracy metric. This is single number metric, summarising the model performance along all possible thresholds:
+
+-   an AUC of 0.5 corresponds to a random model
+
+-   values \> 0.5 do better than a random guess
+
+-   a value of 1 represents a perfect model
+
+-   a value 0 represents a model that is always wrong
+
+### AUC in `caret`
+
+When using [*caret*](https://cran.r-project.org/package=caret)’s `trainControl` function to train a model, we can set it so that it computes the ROC and AUC properties for us.
+
+```{r, warning=FALSE}
+## Create trainControl object: myControl
+myControl <- trainControl(
+    method = "cv", ## cross validation
+    number = 10,   ## 10-fold
+    summaryFunction = twoClassSummary, ## NEW
+    classProbs = TRUE, # IMPORTANT
+    verboseIter = FALSE
+)
+## Train glm with custom trainControl: model
+model <- train(Class ~ ., Sonar,
+               method = "glm", ## to use glm's logistic regression
+               trControl = myControl)
+
+## Print model to console
+print(model)
+
+head(Sonar)
+```
+
+## Random forest
+
+Random Forest is a popular supervised machine learning algorithm that is widely used for both classification and regression problems. It is an **ensemble method**, meaning it combines the predictions of multiple decision trees to improve accuracy and reduce overfitting. Instead of relying on a single decision tree, Random Forest builds many trees (hence the “forest”) and then aggregates their results through majority voting for classification or averaging for regression.
+
+The key idea behind Random Forest is **randomness** at two stages. First, each tree is trained on a bootstrap sample of the dataset (sampling with replacement). This ensures that not all trees see the same data. Second, when building each tree, the algorithm selects a random subset of features at each split rather than considering all features. This randomness decorrelates the trees, making the final model more robust.
+
+For example, if we were predicting whether a child received the second dose of the measles-rubella vaccine (MR2) using predictors like mother’s education, household size, and distance to the health facility, a single decision tree might overfit the data. A Random Forest, however, would build many different trees on different subsets of data and features, then combine their predictions. This usually results in higher accuracy and better generalization to new data.
+
+Random Forest also provides useful outputs beyond predictions. It can measure **variable importance**, showing which predictors contribute most to the outcome. In health research, this might reveal, for instance, that a mother’s education is a stronger predictor of MR2 uptake than household size.
+
+### Decision trees
+
+A great advantage of decision trees is that they make a complex decision simpler by breaking it down into smaller, simpler decisions using a divide-and-conquer strategy. They basically identify a set of if-else conditions that split the data according to the value of the features.
+
+```{r, warning=FALSE}
+library(rpart) ## recursive partitioning
+
+m <- rpart(formula = Class ~ ., data = Sonar,
+           method = "class")
+
+library(rpart.plot)
+
+rpart.plot(m)
+```
+
+```{r}
+# Trying it on a different dataset
+
+lung_cancer <- rio::import(here::here("data/lung_cancer_dataset.csv"))
+
+names(lung_cancer) #target variable is lung_cancer
+
+unique(lung_cancer$lung_cancer)
+
+p <- rpart(formula = lung_cancer ~ ., data = lung_cancer,
+           method = "class")
+
+rpart.plot::rpart.plot(p)
+```
+
+```{r}
+p <- predict(m, Sonar, type = "class")
+
+table(Predicted = p, Actual = Sonar$Class)
+```
+
+To avoid over-fitting, individual decision trees are pruned. Pruning can happen as a pre-condition when growing the tree, or afterwards, by pruning a large tree.
+
+-   *Pre-pruning*: stop growing process, i.e stops divide-and-conquer after a certain number of iterations (grows tree to a certain predefined level), or requires a minimum number of observations in each mode to allow splitting.
+
+-   *Post-pruning*: grow a large and complex tree, and reduce its size; nodes and branches that have a negligible effect on the classification accuracy are removed.
+
+### Training a random forest
+
+Let’s return to random forests and train a model using the `train` function from [*caret*](https://cran.r-project.org/package=caret):
+
+```{r, warning=FALSE}
+library(caret)
+set.seed(12)
+model <- train(Class ~ .,
+               data = Sonar,
+               method = "ranger")
+print(model)
+```
+
+```{r}
+summary(model) #display the contents of the model
+```
+
+```{r}
+plot(model)
+```
+
+The main hyperparameter is *mtry*, i.e. the number of randomly selected variables used at each split. Two variables produce random models, while hundreds of variables tend to be less random, but risk over-fitting. The `caret` package can automate the tuning of the hyperparameter using a **grid search**, which can be parametrised by setting `tuneLength` (that sets the number of hyperparameter values to test) or directly defining the `tuneGrid` (the hyperparameter values), which requires knowledge of the model.
+
+```{r}
+model <- train(Class ~ .,
+               data = Sonar,
+               method = "ranger",
+               tuneLength = 5)
+```
+
+```{r}
+set.seed(42)
+myGrid <- expand.grid(mtry = c(5, 10, 20, 40, 60),
+                      splitrule = c("gini", "extratrees"),
+                      min.node.size = 1) ## Minimal node size; default 1 for classification
+model <- train(Class ~ .,
+               data = Sonar,
+               method = "ranger",
+               tuneGrid = myGrid,
+               trControl = trainControl(method = "cv",
+                                       number = 5,
+                                       verboseIter = FALSE))
+print(model)
+```
+
+```{r}
+plot(model)
+```
+
+## Model selection
+
+In this final section, we are going to compare different predictive models and choose the best one using the tools presented in the previous sections.
+
+To do so, we are going to first create a set of common training controller object with the same train/test folds and model evaluation metrics that we will re-use. This is important to guarantee fair comparison between the different models.
+
+For this section, we are going to use the `churn` data. Below, we see that about 15% of the customers churn. It is important to maintain this proportion in all of the folds.
+
+```{r, warning=FALSE}
+library(C50)
+data("churn")
+
+```
+
+```{r}
+
+table(lung_cancer$lung_cancer)/nrow(lung_cancer)
+```
+
+Previously, when creating a train control object, we specified the method as `"cv"` and the number of folds. Now, as we want the same folds to be reused over multiple model training rounds, we are going to pass the train/test splits directly. These splits are created with the `createFolds` function, which creates a list (here of length 5) containing the element indices for each fold.
+
+```{r}
+# Create stratified folds (5-fold cross-validation) based on the outcome variable
+myFolds <- createFolds(lung_cancer$lung_cancer, k = 5)
+str(myFolds)
+```
+
+Verify that the folds maintain the proportion of yes/no results.
+
+```{r}
+# For each fold, check the class distribution (proportion of positive/negative cases)
+sapply(myFolds, function(i) {
+    table(lung_cancer$lung_cancer[i])/length(i)
+})
+```
+
+We can now use a train control object to be reused consistently for different model trainings.
+
+```{r}
+# Define training control settings for caret's train() function
+myControl <- trainControl(
+  summaryFunction = twoClassSummary, # use metrics for two-class problems (ROC, Sens, Spec)
+  classProb = TRUE,                  # save predicted probabilities instead of just classes
+  verboseIter = FALSE,               # suppress iteration messages during training
+  savePredictions = TRUE,            # keep cross-validated predictions for later analysis
+  index = myFolds                    # use the custom 5-fold split defined above
+)
+```
+
+### `glmnet` model
+
+The **glmnet model** is a machine learning approach that fits generalized linear models using **regularization**. Regularization is a technique used to prevent overfitting by adding a penalty term to the model’s coefficients, forcing them to shrink toward zero when they do not contribute much to prediction. This makes glmnet especially useful when dealing with datasets that have many predictors, including situations where predictors are highly correlated.
+
+Glmnet supports two popular types of regularization: **Lasso (L1 penalty)** and **Ridge (L2 penalty)**, as well as a combination of the two called the **Elastic Net**. With Ridge regression, coefficients are shrunk but never reduced to exactly zero; this is useful when we believe all variables contribute somewhat to the outcome. With Lasso, some coefficients are shrunk exactly to zero, effectively performing variable selection by keeping only the most important predictors. The Elastic Net combines the strengths of both methods and is especially effective when there are groups of correlated variables.
+
+For example, in a health dataset where we try to predict whether a patient has lung cancer based on dozens of clinical, lifestyle, and genetic variables, using standard logistic regression may overfit or struggle with correlated predictors (like smoking years and cigarettes per day). A glmnet model can help by shrinking or removing weak predictors, leaving a more stable model that generalizes better to new patients.
+
+```{r}
+glm_model <- train(lung_cancer ~ .,
+                   lung_cancer,
+                   metric = "ROC",
+                   method = "glmnet",
+                   tuneGrid = expand.grid(
+                       alpha = 0:1,
+                       lambda = 0:10/10),
+                   trControl = myControl)
+print(glm_model)
+```
+
+```{r}
+plot(glm_model)
+```
+
+Below, we are going to repeat this same modelling with a variety of different classifiers, some of which we haven’t looked at. This illustrates another advantage of using **meta-packages** such as [*caret*](https://cran.r-project.org/package=caret), that provide a consistent interface to different backends (in this case for machine learning). Once we have mastered the interface, it becomes easy to apply it to a new backend.
+
+### Random forest model
+
+In Random Forests (and `ranger`), **`mtry`** is the number of variables randomly chosen at each split when building the trees. If mtry is too small, trees may not capture enough signal (high bias). If mtry is too large, trees may become too similar and overfit (high variance). By default: for classification, mtry = sqrt(p) where p is the number of predictors and for regression, mtry = p/3.
+
+```{r}
+
+lung_cancer <- lung_cancer %>% 
+   dplyr::select(-c(patient_id))
+
+p <- 9 # number of variables in the dataset
+
+rf_model <- train(lung_cancer ~ .,
+                  lung_cancer,
+                  metric = "ROC",
+                  method = "ranger",
+                  tuneGrid = expand.grid(
+                      mtry = c(2, 4, 7, 9),
+                      splitrule = c("gini", "extratrees"),
+                      min.node.size = 1),
+                  trControl = myControl)
+print(rf_model)
+```
+
+```{r}
+plot(rf_model)
+```
+
+### kNN model
+
+Apply a kNN model, making sure you reuse the same train control object.
+
+```{r}
+knn_model <- train(lung_cancer ~ .,
+                   lung_cancer,
+                   metric = "ROC",
+                   method = "knn",
+                   tuneLength = 9,
+                   trControl = myControl)
+print(knn_model)
+```
+
+```{r}
+plot(knn_model)
+```
+
+### Support vector machine model
+
+Apply a svm model, making sure you reuse the same train control object. Hint: Look at `names(getModelInfo())` for all possible model names.
+
+```{r}
+svm_model <- train(lung_cancer ~ .,
+                   lung_cancer,
+                   metric = "ROC",
+                   method = "svmRadial",
+                   tuneLength = 9,
+                   trControl = myControl)
+print(svm_model)
+```
+
+### Naive Bayes
+
+Apply a naive Bayes model, making sure you reuse the same train control object.
+
+```{r}
+nb_model <- train(lung_cancer ~ .,
+                   lung_cancer,
+                  metric = "ROC",
+                  method = "naive_bayes",
+                  trControl = myControl)
+
+print(nb_model)
+```
+
+```{r}
+plot(nb_model)
+```
+
+### Comparing models
+
+We can now use the `caret::resamples` function that will compare the models and pick the one with the highest AUC and lowest AUC standard deviation.
+
+```{r}
+model_list <- list(glmmet = glm_model,
+                   rf = rf_model,
+                   knn = knn_model,
+                   svm = svm_model,
+                   nb = nb_model)
+
+resamp <- resamples(model_list)
+
+resamp
+```
+
+```{r}
+summary(resamp)
+```
+
+```{r}
+lattice::bwplot(resamp, metric = "ROC")
+```
